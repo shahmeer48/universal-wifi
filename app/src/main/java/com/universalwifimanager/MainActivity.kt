@@ -367,3 +367,78 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+    @Suppress("DEPRECATION")
+    private fun pingGw() {
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val gw = wm.dhcpInfo.gateway
+        val ip = if (gw != 0) Formatter.formatIpAddress(gw) else return
+        Thread {
+            val t0 = System.currentTimeMillis()
+            val ok = try { InetAddress.getByName(ip).isReachable(1000) } catch (_: Exception) { false }
+            val ms = System.currentTimeMillis() - t0
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Gateway Ping").setMessage("IP: $ip\nStatus: ${if (ok) "Online ($ms ms)" else "Offline"}").setPositiveButton("Open Admin") { _, _ -> openGw() }.setNegativeButton("Close", null).show()
+            }
+        }.start()
+    }
+
+    private fun card(t: String, b: String, c: (LinearLayout.() -> Unit)? = null) {
+        val l = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 28, 32, 28)
+            background = GradientDrawable().apply {
+                setColor(card)
+                cornerRadius = 28f
+            }
+        }
+        txtIn(l, t, 12, acc, true)
+        if (b.isNotBlank()) txtIn(l, b, 14, wht, false)
+        c?.invoke(l)
+        root.addView(l, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun box(p: String) = TextView(this).apply {
+        text = s
+        textSize = 13.5f
+        setTextColor(mut)
+        setPadding(24, 20, 24, 20)
+        background = GradientDrawable().apply {
+            setColor(0xFF0E1624.toInt())
+            cornerRadius = 18f
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = 12
+            bottomMargin = 8
+        }
+    }
+
+    private fun btn(p: LinearLayout, s: String, col: Int, a: () -> Unit) {
+        p.addView(Button(this).apply {
+            text = s
+            setTextColor(wht)
+            isAllCaps = false
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                setColor(col)
+                cornerRadius = 20f
+            }
+            setOnClickListener { a() }
+        }, LinearLayout.LayoutParams(-1, -2).apply {
+topMargin = 14 })
+    }
+
+    private fun txt(v: String, s: Int, c: Int, b: Boolean) = txtIn(root, v, s, c, b)
+
+    private fun txtIn(p: LinearLayout, v: String, s: Int, c: Int, b: Boolean) {
+        p.addView(TextView(this).apply {
+            text = v
+            textSize = s.toFloat()
+            setTextColor(c)
+            if (b) setTypeface(null, Typeface.BOLD)
+            setPadding(0, 4, 0, 8)
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun sp(px: Int) = root.addView(View(this), LinearLayout.LayoutParams(1, px))
+}
