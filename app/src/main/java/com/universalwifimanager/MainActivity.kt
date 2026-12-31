@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         card("LIVE CONNECTION & WAN INFO", wifiInfo()) {
             wanTxt = box("Public IP & ISP: Tap button below")
             addView(wanTxt)
-            if (!locOn()) btn(this, "Turn ON Phone Location (For SSID)", pri) { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))}
+            if (!locOn()) btn(this, "Turn ON Phone Location (For SSID)", pri) { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
             btn(this, "Fetch Public IP & ISP", btn) { fetchWan() }
             btn(this, "Copy Full Device & WiFi Report", btn) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) is ClipboardManager || return@btn
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
                     ms.receive(p)
                     val ip = p.address.hostAddress ?: continue
                     val s = String(p.data, 0, p.length).replace(Regex("[^A-Za-z0-9._-]"), " ")
-                    val hit = Regex("([A-Za-z0-9-]{3,28})\\.local").find(s)?.groupValues?.get(1)
+                    val hit = Regex("([A-Za-z0-9-]{3,28})[.]local").find(s)?.groupValues?.get(1)
                     if (!hit.isNullOrBlank()) names[ip] = hit
                 }
                 ms.close()
@@ -268,7 +268,7 @@ class MainActivity : Activity() {
                             }
                             val since = tf.format(Date(seenAt[h]!!))
                             val dur = fmtDur(seenAt[h]!!)
-                            alive[h] = "$h - $Sodel\n   Connected since: $since ($dur online)"
+                            alive[h] = "$h - $model\n   Connected since: $since ($dur online)"
                         }
                     } catch (_: Exception) {}
                 }
@@ -316,11 +316,11 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val j = URI("http", "ip-api.com", "/json/", null).toURL().readText()
-                val ip = Regex("\"query\":\"([^\"]+)\"").find(j)||return@Thread
+                val ip = Regex("\"query\":\"([^\"]+)\"").find(j) ?: return@Thread
                 val isp = Regex("\"isp\":\"([^\"]+)\"").find(j).groupValues?.get(1) ?: "Unknown"
                 runOnUiThread {
                     wanTxt.setTextColor(grn)
-                    wanTxt.text = "Public IP: ${ip.groupValues[1]}\nISP: $isp"
+                    wanTxt.text = "Public IP: ${ip.groupValues.get(1)}\nISP: $isp"
                 }
             } catch (_: Exception) {
                 runOnUiThread { wanTxt.text = "Failed to fetch Public IP" }
@@ -397,7 +397,7 @@ class MainActivity : Activity() {
         root.addView(l, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun box(p: String) = TextView(this).apply {
+    private fun box(s: String) = TextView(this).apply {
         text = s
         textSize = 13.5f
         setTextColor(mut)
