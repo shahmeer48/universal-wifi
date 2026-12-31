@@ -160,7 +160,7 @@ class MainActivity : Activity() {
                     ds.receive(p)
                     val ip = p.address.hostAddress ?: continue
                     val txt = String(p.data, 0, p.length)
-                    val srv = Regex("(?i)SERVER:\s*([^\r\n]+)").find(txt)?.groupValues?.get(1)?.trim()
+                    val srv = Regex("(?i)SERVER:\\s*([^\r\n]+)").find(txt)?.groupValues?.get(1)?.trim()
                     if (!srv.isNullOrBlank()) names[ip] = srv.take(36)
                 }
                 ds.close()
@@ -316,11 +316,11 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val j = URI("http", "ip-api.com", "/json/", null).toURL().readText()
-                val ip = Regex("\"query\":\"([^\"]+)\"").find(j) ?: return@Thread
+                val ip = Regex("\"query\":\"([^\"]+)\"").find(j)?.groupValues?.get(1) ?: "Unknown"
                 val isp = Regex("\"isp\":\"([^\"]+)\"").find(j).groupValues?.get(1) ?: "Unknown"
                 runOnUiThread {
                     wanTxt.setTextColor(grn)
-                    wanTxt.text = "Public IP: ${ip.groupValues.get(1)}\nISP: $isp"
+                    wanTxt.text = "Public IP: $ip\nISP: $isp"
                 }
             } catch (_: Exception) {
                 runOnUiThread { wanTxt.text = "Failed to fetch Public IP" }
