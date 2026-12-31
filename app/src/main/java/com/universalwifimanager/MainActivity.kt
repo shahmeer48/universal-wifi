@@ -441,4 +441,36 @@ topMargin = 14 })
     }
 
     private fun sp(px: Int) = root.addView(View(this), LinearLayout.LayoutParams(1, px))
+
+    @Suppress("DEPRECATION","MissingPermission")
+    private fun scanChan() {
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if (!locOn()) {
+            chanTxt.text = "Turn ON Phone Location first."
+            return
+        }
+        try { wm.startScan() } catch (_: Exception) {}
+        val res = try { wm.scanResults } catch (_: Exception) { emptyList() }
+        if (res.isNullOrEmpty()) {
+            chanTxt.text = "No nearby networks returned (wait 10s and retry)."
+            return
+        }
+        val top = res.sortedByDescending { it.level }.take(8).map {
+            val n = if (it.SSID.isNullOrBlank()) "[Hidden]" else it.SSID
+            val ch = if (it.frequency in 2412..2472) (it.frequency - 2407) / 5 else if (it.frequency in 5170..5825) (it.frequency - 5000) / 5 else 0
+            "$n - Ch $ch (${if (it.frequency in 4901..6000) "5G" else "2.4G"}) - ${it.level} dBm"
+        }
+        chanTxt.setTextColor(grn)
+        chanTxt.text = "Nearby WiFi (${res.size}):\n- " + top.joinToString("\n- ")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openGw() {
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val gw = wm.dhcpInfo.gateway
+        val ip = if (gw != 0) Formatter.formatIpAddress(gw) else "192.168.1.1"
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$ip")))
+        } catch (_: Exception) {}
+    }
 }
