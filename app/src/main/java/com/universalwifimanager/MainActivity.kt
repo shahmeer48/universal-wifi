@@ -1,290 +1,55 @@
 package com.universalwifimanager
-
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Context
-import android.content.Intent
+import android.app.*
+import android.content.*
 import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.net.Uri
+import android.net.*
 import android.net.wifi.WifiManager
-import android.os.Build
-import android.os.Bundle
+import android.os.*
 import android.provider.Settings
 import android.text.format.Formatter
-import android.view.Gravity
-import android.view.View
+import android.view.*
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import java.net.InetAddress
+import java.net.*
+import java.util.Collections
 import java.util.concurrent.Executors
-
 class MainActivity : Activity() {
-    private lateinit var root: LinearLayout
-    private lateinit var scanResultText: TextView
-
-    private val navy = 0xFF101827.toInt()
-    private val panel = 0xFF1B2738.toInt()
-    private val accent = 0xFF36C5F0.toInt()
-    private val white = 0xFFF4F7FB.toInt()
-    private val muted = 0xFFB7C2D0.toInt()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(40, 48, 40, 40)
-            setBackgroundColor(navy)
-        }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(navy)
-            addView(root)
-        }
-        setContentView(scroll)
-        requestNeededPermissions()
-        render()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        render()
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        render()
-    }
-
-    private fun requestNeededPermissions() {
-        val needed = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-        }
-        if (needed.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toTypedArray(), 101)
-        }
-    }
-
-    private fun isLocationEnabled(): Boolean {
-        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            lm.isLocationEnabled
-        } else {
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-        }
-    }
-
-    private fun render() {
-        root.removeAllViews()
-        text("UNIVERSAL", 13, accent, true)
-        text("WiFi Manager", 30, white, true)
-        text("Your network, in one clean dashboard.", 14, muted, false)
-        space(24)
-
-        card("CONNECTED NETWORK", wifiInfo()) {
-            if (!isLocationEnabled()) {
-                actionButton(this, "Enable Phone Location (Required for SSID)") {
-                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                }
-            }
-        }
-        space(20)
-
-        card("QUICK TOOLS", "") {
-            actionButton(this, "Open Router Admin Page") { openRouterAdmin() }
-            actionButton(this, "Android WiFi Settings") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-            actionButton(this, "Refresh Network Details") { render() }
-        }
-        space(20)
-
-        card("ACTIVE DEVICES ON WIFI", "Scan your local subnet to find connected phones, PCs, and routers.") {
-            scanResultText = TextView(this@MainActivity).apply {
-                text = "Tap 'Scan Connected Devices' to start."
-                textSize = 14f
-                setTextColor(muted)
-                setPadding(0, 12, 0, 12)
-            }
-            addView(scanResultText)
-            actionButton(this, "Scan Connected Devices") { scanSubnetDevices() }
-            actionButton(this, "Check Gateway Ping") { gatewayCheck() }
-        }
-        space(20)
-
-        card("ROUTER CONTROLS", "Password/SSID changes, device blocking, and reboot happen inside your router's admin portal.") {
-            actionButton(this, "Launch Router Portal") { openRouterAdmin() }
-        }
-        space(20)
-        text("Privacy: All scans run locally on your device.", 12, muted, false)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun wifiInfo(): String {
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val activeNet = cm.activeNetwork
-        val caps = cm.getNetworkCapabilities(activeNet)
-        val isWifiConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-
-        val connection = wm.connectionInfo
-        val ip = if (connection.ipAddress != 0) Formatter.formatIpAddress(connection.ipAddress) else "Unavailable"
-        val rawSsid = connection.ssid?.removePrefix("\"")?.removeSuffix("\"")
-        val ssid = when {
-            !isWifiConnected -> "Not connected to WiFi"
-            !isLocationEnabled() -> "Turn ON phone GPS/Location to view"
-            rawSsid.isNullOrBlank() || rawSsid == "<unknown ssid>" -> "Permission required (Grant Location)"
-            else -> rawSsid
-        }
-
-        val gatewayInt = wm.dhcpInfo.gateway
-        val gateway = if (gatewayInt != 0) Formatter.formatIpAddress(gatewayInt) else "Unavailable"
-        val freq = if (connection.frequency > 0) "${connection.frequency} MHz" else "Unavailable"
-        val rssi = connection.rssi
-        val bars = if (Build.VERSION.SDK_INT >= 30) wm.calculateSignalLevel(rssi) else WifiManager.calculateSignalLevel(rssi, 5)
-        val maxBars = if (Build.VERSION.SDK_INT >= 30) wm.maxSignalLevel else 4
-
-        val statusLabel = if (isWifiConnected) {
-            "Connected"
-        } else if (wm.isWifiEnabled) {
-            "WiFi On (Disconnected)"
-        } else {
-            "WiFi Disabled"
-        }
-
-        return buildString {
-            appendLine("Status: $statusLabel")
-            appendLine("SSID: $ssid")
-            appendLine("Device IP: $ip")
-            appendLine("Router/Gateway: $gateway")
-            appendLine("Frequency: $freq")
-            appendLine("Signal: $rssi dBm ($bars/$maxBars)")
-            append("Link speed: ${connection.linkSpeed} Mbps")
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun scanSubnetDevices() {
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val ipInt = wm.connectionInfo.ipAddress
-        if (ipInt == 0) {
-            scanResultText.text = "Connect to WiFi first to scan devices."
-            return
-        }
-        val myIp = Formatter.formatIpAddress(ipInt)
-        val prefix = myIp.substringBeforeLast(".")
-        scanResultText.text = "Scanning $prefix.1 - $prefix.254 ... (takes ~5 seconds)"
-
-        val executor = Executors.newFixedThreadPool(32)
-        val found = java.util.Collections.synchronizedList(mutableListOf<String>())
-
-        Thread {
-            for (i in 1..254) {
-                val host = "$prefix.$i"
-                executor.execute {
-                    try {
-                        val addr = InetAddress.getByName(host)
-                        if (addr.isReachable(350)) {
-                            val label = if (host == myIp) "$host (This Phone)" else host
-                            found.add(label)
-                        }
-                    } catch (_: Exception) { }
-                }
-            }
-            executor.shutdown()
-            while (!executor.isTerminated) {
-                Thread.sleep(200)
-            }
-            val sorted = found.sortedBy { it.substringBefore(" ").substringAfterLast(".").toIntOrNull() ?: 0 }
-            runOnUiThread {
-                scanResultText.text = if (sorted.isEmpty()) {
-                    "No responding devices found."
-                } else {
-                    "Found ${sorted.size} active device(s):\n• " + sorted.joinToString("\n• ")
-                }
-            }
-        }.start()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun openRouterAdmin() {
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val gateway = wm.dhcpInfo.gateway
-        val ip = if (gateway != 0) Formatter.formatIpAddress(gateway) else "192.168.1.1"
-        val url = "http://$ip"
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Could not open router page: $url", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun gatewayCheck() {
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val gatewayInt = wm.dhcpInfo.gateway
-        val ip = if (gatewayInt != 0) Formatter.formatIpAddress(gatewayInt) else null
-        if (ip == null) {
-            AlertDialog.Builder(this).setTitle("Gateway Check")
-                .setMessage("Gateway unavailable. Connect to WiFi first.")
-                .setPositiveButton("OK", null).show()
-            return
-        }
-        Thread {
-            val reachable = try { InetAddress.getByName(ip).isReachable(1000) } catch (_: Exception) { false }
-            runOnUiThread {
-                AlertDialog.Builder(this)
-                    .setTitle("Gateway Check")
-                    .setMessage("Gateway IP: $ip\nReachable: ${if (reachable) "YES (Online)" else "No response to ping"}")
-                    .setPositiveButton("Open Admin") { _, _ -> openRouterAdmin() }
-                    .setNegativeButton("Close", null)
-                    .show()
-            }
-        }.start()
-    }
-
-    private fun card(title: String, body: String, content: (LinearLayout.() -> Unit)? = null) {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 32, 32, 32)
-            setBackgroundColor(panel)
-        }
-        textInto(box, title, 12, accent, true)
-        if (body.isNotBlank()) textInto(box, body, 15, white, false)
-        content?.invoke(box)
-        root.addView(box, LinearLayout.LayoutParams(-1, -2))
-    }
-
-    private fun actionButton(parent: LinearLayout, label: String, action: () -> Unit) {
-        val b = Button(this).apply {
-            text = label
-            setTextColor(white)
-            setBackgroundColor(0xFF2C3D53.toInt())
-            setOnClickListener { action() }
-        }
-        parent.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16 })
-    }
-
-    private fun text(value: String, size: Int, color: Int, bold: Boolean) = textInto(root, value, size, color, bold)
-
-    private fun textInto(parent: LinearLayout, value: String, size: Int, color: Int, bold: Boolean) {
-        val tv = TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
-            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.START
-            setPadding(0, 6, 0, 10)
-        }
-        parent.addView(tv, LinearLayout.LayoutParams(-1, -2))
-    }
-
-    private fun space(px: Int) {
-        root.addView(View(this), LinearLayout.LayoutParams(1, px))
-    }
+private lateinit var root: LinearLayout
+private lateinit var speedTxt: TextView
+private lateinit var scanTxt: TextView
+private lateinit var chanTxt: TextView
+private lateinit var wanTxt: TextView
+private val bg = 0xFF0B111E.toInt()
+private val card = 0xFF151F32.toInt()
+private val btn = 0xFF22334D.toInt()
+private val pri = 0xFF0284C7.toInt()
+private val acc = 0xFF38BDF8.toInt()
+private val grn = 0xFF22C55E.toInt()
+private val wht = 0xFFF8FAFC.toInt()
+private val mut = 0xFF94A3B8.toInt()
+override fun onCreate(b: Bundle?) { super.onCreate(b); root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(36,44,36,44); setBackgroundColor(bg) }; setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(root) }); reqPerms(); render() }
+override fun onResume() { super.onResume(); render() }
+override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { super.onRequestPermissionsResult(c,p,g); render() }
+private fun reqPerms() { val l = mutableListOf<String>(); if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) l.add(Manifest.permission.ACCESS_FINE_LOCATION); if (Build.VERSION.SDK_INT >= 33) { if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) l.add(Manifest.permission.NEARBY_WIFI_DEVICES) }; if (l.isNotEmpty()) ActivityCompat.requestPermissions(this, l.toTypedArray(), 101) }
+private fun locOn(): Boolean { val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager; return if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled else lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }
+private fun render() { root.removeAllViews(); txt("PRO NETWORK SUITE",12,acc,true); txt("Universal WiFi Pro",28,wht,true); txt("Speed Test, Channel Analyzer, LAN Scanner + Router Tools",13,mut,false); sp(20); card("LIVE CONNECTION + WAN INFO", wifiInfo()) { wanTxt = box("Public IP + ISP: Tap button below"); addView(wanTxt); if (!locOn()) btn(this,"Turn ON Phone Location (For SSID)",pri) { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }; btn(this,"Fetch Public IP + ISP",btn) { fetchWan() }; btn(this,"Copy Network Report",btn) { val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("WiFi", wifiInfo()+"\n"+wanTxt.text)); Toast.makeText(this@MainActivity,"Copied!",Toast.LENGTH_SHORT).show() } }; sp(18); card("SPEED + GAMING LATENCY TEST", "Measure real download speed + server ping (ms).") { speedTxt = box("Ready to test internet speed + ping."); addView(speedTxt); btn(this,"Run Speed + Gaming Ping Test",pri) { runSpeed() } }; sp(18); card("CONNECTED DEVICES + PORT DETECTOR", "Finds active devices on your WiFi + identifies routers/PCs.") { scanTxt = box("Tap below to scan connected devices."); addView(scanTxt); btn(this,"Deep Scan WiFi Devices",pri) { scanLan() }; btn(this,"Ping Router Gateway",btn) { pingGw() } }; sp(18); card("NEARBY WIFI + CHANNEL ANALYZER", "Inspect 2.4GHz / 5GHz channels + signal dBm.") { chanTxt = box("Tap below to scan nearby WiFi channels."); addView(chanTxt); btn(this,"Scan Nearby WiFi Channels",btn) { scanChan() } }; sp(18); card("ROUTER ADMIN + SYSTEM TOOLS", "Manage password, block devices, or reboot router.") { btn(this,"Open Router Admin Panel",pri) { openGw() }; btn(this,"Android WiFi Settings",btn) { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }; btn(this,"Refresh Dashboard",btn) { render() } } }
+@Suppress("DEPRECATION") private fun wifiInfo(): String { val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager; val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager; val ok = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true; val i = wm.connectionInfo; val ip = if (i.ipAddress != 0) Formatter.formatIpAddress(i.ipAddress) else "Unavailable"; val raw = i.ssid?.removePrefix("\"")?.removeSuffix("\""); val ssid = when { !ok -> "Not connected"; !locOn() -> "Turn ON GPS/Location to view"; raw.isNullOrBlank() || raw.contains("unknown", true) -> "Grant Location Permission"; else -> raw }; val d = wm.dhcpInfo; val gw = if (d.gateway != 0) Formatter.formatIpAddress(d.gateway) else "Unavailable"; val dns = if (d.dns1 != 0) Formatter.formatIpAddress(d.dns1) else "Unavailable"; val f = if (i.frequency > 0) "${i.frequency} MHz (${if (i.frequency  "5 GHz" else "2.4 GHz"})" else "Unavailable"; val q = ((i.rssi + 100) * 2).coerceIn(0, 100); return "Status: ${if (ok) "Connected" else "Disconnected"}\nSSID: $ssid\nLocal IP: $ip\nGateway: $gw\nDNS: $dns\nBand: $f\nSignal: $q% (${i.rssi} dBm)\nLink Speed: ${i.linkSpeed} Mbps" }
+private fun fetchWan() { wanTxt.text = "Fetching Public IP + ISP..."; Thread { try { val j = URL("http"+"://https://ip-api.com").readText(); val ip = Regex("\"query\":\"([^\"]+)\"").find(j)?.groupValues?.get(1) ?: "Unknown"; val isp = Regex("\"isp\":\"([\"]+)\"").find(j)?.groupValues?.get(1) ?: "Unknown"; runOnUiThread { wanTxt.setTextColor(grn); wanTxt.text = "Public IP: $ip\nISP: $isp" } } catch (_: Exception) { runOnUiThread { wanTxt.text = "Failed to fetch Public IP" } } }.start() }
+private fun runSpeed() { speedTxt.setTextColor(acc); speedTxt.text = "Testing Gaming Ping (1.1.1.1)..."; Thread { val p = mutableListOf<Long>(); repeat(4) { try { val s = System.currentTimeMillis(); Socket().use { it.connect(InetSocketAddress("1.1.1.1",53),1500) }; p.add(System.currentTimeMillis()-s) } catch (_: Exception) {} }; val avg = if (p.isNotEmpty()) "${p.average().toInt()} ms" else "Timeout"; val jit = if (p.size > 1) "${(p.maxOrNull()!! - p.minOrNull()!!)} ms" else "0 ms"; runOnUiThread { speedTxt.text = "Ping: $avg - Jitter: $jit\nTesting Download Speed (10MB)..." }; var spd = "Failed"; try { val c = URL("https"+"://https://cloudflare.com").openConnection() as HttpURLConnection; val t0 = System.nanoTime(); val ins = c.inputStream; val b = ByteArray(8192); var tot = 0L; while (true) { val r = ins.read(b); if (r == -1) break; tot += r }; ins.close(); val sec = (System.nanoTime() - t0) / 1e9; spd = String.format("%.2f Mbps", (tot * 8.0) / (sec * 1e6)) } catch (_: Exception) {}; runOnUiThread { speedTxt.setTextColor(grn); speedTxt.text = "Download Speed: $spd\nGaming Ping: $avg - Jitter: $jit" } }.start() }
+@Suppress("DEPRECATION") private fun scanLan() { val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager; val ipI = wm.connectionInfo.ipAddress; val gwI = wm.dhcpInfo.gateway; if (ipI == 0) { scanTxt.text = "Connect to WiFi first."; return }; val my = Formatter.formatIpAddress(ipI); val gw = if (gwI != 0) Formatter.formatIpAddress(gwI) else ""; val pre = my.substringBeforeLast("."); scanTxt.setTextColor(acc); scanTxt.text = "Scanning $pre.1 - $pre.254..."; val ex = Executors.newFixedThreadPool(40); val f = Collections.synchronizedList(mutableListOf<String>()); Thread { for (i in 1..254) { val h = "$pre.$i"; ex.execute { try { if (InetAddress.getByName(h).isReachable(350)) { val role = when { h == gw -> "Router"; h == my -> "This Phone"; port(h,80) -> "Router/Web"; port(h,443) -> "Smart Device"; port(h,445) -> "Windows PC"; port(h,62078) -> "Apple Device"; else -> "Active Client" }; f.add("$h [$role]") } } catch (_: Exception) {} } }; ex.shutdown(); while (!ex.isTerminated) Thread.sleep(150); val s = f.sortedBy { it.substringBefore(" ").substringAfterLast(".").toIntOrNull() ?: 0 }; runOnUiThread { scanTxt.setTextColor(grn); scanTxt.text = if (s.isEmpty()) "No devices found." else "Found ${s.size} Device(s):\n• " + s.joinToString("\n• ") } }.start() }
+private fun port(ip: String, p: Int): Boolean = try { Socket().use { it.connect(InetSocketAddress(ip,p),150) }; true } catch (_: Exception) { false }
+@Suppress("DEPRECATION","MissingPermission") private fun scanChan() { val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager; if (!locOn()) { chanTxt.text = "Turn ON Phone Location first."; return }; try { wm.startScan() } catch (_: Exception) {}; val res = try { wm.scanResults } catch (_: Exception) { emptyList() }; if (res.isNullOrEmpty()) { chanTxt.text = "No nearby networks returned (wait 10s + retry)."; return }; val top = res.sortedByDescending { it.level }.take(8).map { val n = if (it.SSID.isNullOrBlank()) "[Hidden]" else it.SSID; val ch = if (it.frequency in 2412..2472) (it.frequency-2407)/5 else if (it.frequency in 5170..5825) (it.frequency-5000)/5 else 0; "$n - Ch $ch (${if (it.frequency "5G" else "2.4G"}) - ${it.level} dBm" }; chanTxt.setTextColor(grn); chanTxt.text = "Nearby WiFi (${res.size}):\n• " + top.joinToString("\n• ") }
+@Suppress("DEPRECATION") private fun openGw() { val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager; val gw = wm.dhcpInfo.gateway; val ip = if (gw != 0) Formatter.formatIpAddress(gw) else "192.168.1.1"; try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http"+"://$ip"))) } catch (_: Exception) {} }
+@Suppress("DEPRECATION") private fun pingGw() { val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager; val gw = wm.dhcpInfo.gateway; val ip = if (gw != 0) Formatter.formatIpAddress(gw) else return; Thread { val t0 = System.currentTimeMillis(); val ok = try { InetAddress.getByName(ip).isReachable(1000) } catch (_: Exception) { false }; val ms = System.currentTimeMillis()-t0; runOnUiThread { AlertDialog.Builder(this).setTitle("Gateway Ping").setMessage("IP: $ip\nStatus: ${if (ok) "Online ($ms ms)" else "Offline"}").setPositiveButton("Open Admin") { _,_ -> openGw() }.setNegativeButton("Close",null).show() } }.start() }
+private fun card(t: String, b: String, c: (LinearLayout.() -> Unit)? = null) { val l = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,28,32,28); background = GradientDrawable().apply { setColor(card); cornerRadius = 28f } }; txtIn(l,t,12,acc,true); if (b.isNotBlank()) txtIn(l,b,14,wht,false); c?.invoke(l); root.addView(l, LinearLayout.LayoutParams(-1,-2)) }
+private fun box(s: String) = TextView(this).apply { text = s; textSize = 13.5f; setTextColor(mut); setPadding(24,20,24,20); background = GradientDrawable().apply { setColor(0xFF0E1624.toInt()); cornerRadius = 18f }; layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin = 12; bottomMargin = 8 } }
+private fun btn(p: LinearLayout, s: String, col: Int, a: () -> Unit) { p.addView(Button(this).apply { text = s; setTextColor(wht); isAllCaps = false; textSize = 14f; setTypeface(null,Typeface.BOLD); background = GradientDrawable().apply { setColor(col); cornerRadius = 20f }; setOnClickListener { a() } }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = 14 }) }
+private fun txt(v: String, s: Int, c: Int, b: Boolean) = txtIn(root,v,s,c,b)
+private fun txtIn(p: LinearLayout, v: String, s: Int, c: Int, b: Boolean) { p.addView(TextView(this).apply { text = v; textSize = s.toFloat(); setTextColor(c); if (b) setTypeface(null,Typeface.BOLD); setPadding(0,4,0,8) }, LinearLayout.LayoutParams(-1,-2)) }
+private fun sp(px: Int) = root.addView(View(this), LinearLayout.LayoutParams(1,px))
 }
